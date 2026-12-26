@@ -1,0 +1,14 @@
+# SPI clock divisor for fbcp-ili9341 - read by S15fbcp at boot.
+# Only the first number in this file is used, even values only.
+# Reference core clock is 250 MHz:   SPI Hz = 250 MHz / value.
+# fbcp scales the value to the real core clock, so core_freq= in config.txt
+# does not change the panel clock.
+#
+#   value -> frequency
+#     8   -> 31.25 MHz   too fast, picture breaks up
+#    10   -> 25.00 MHz
+#    12   -> 20.83 MHz   default, measured best
+#    16   -> 15.63 MHz   slower, no gain
+#
+# Delete this file to fall back to the built-in default (also 12).
+12

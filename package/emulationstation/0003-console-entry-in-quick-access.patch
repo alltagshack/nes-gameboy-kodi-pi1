@@ -1,0 +1,24 @@
+--- a/es-app/src/guis/GuiMenu.cpp	2026-12-13 16:44:01.656894160 +0100
++++ b/es-app/src/guis/GuiMenu.cpp	2026-12-13 16:44:01.656894160 +0100
+@@ -5861,6 +5861,21 @@
+ 	if (quickAccessMenu)
+ 	{
+     		s->addGroup(_("QUICK ACCESS"));
++
++		// CONSOLE: drop a marker and quit ES.  inittab respawns
++		// start-emulationstation, which sees the marker and runs a shell on
++		// tty1 instead of ES.  Deliberately no VT switch: SDL2's kmsdrm
++		// backend has no VT handling at all, and ES swallows F1-F4, so
++		// Ctrl+Alt+Fn does not get through.  Typing "exit" in that shell
++		// starts ES again (the marker is gone by then).
++		s->addEntry(_("CONSOLE"), false, [window]() {
++			window->pushGui(new GuiMsgBox(window, _("LEAVE EMULATIONSTATION FOR A CONSOLE?"),
++				_("YES"), []() {
++					system("touch /tmp/es-console");
++					Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT);
++				},
++				_("NO"), nullptr));
++		}, "iconSystem");
+             if (AudioManager::getInstance()->isSongPlaying())
+             {
+                 std::string songName = AudioManager::getInstance()->getSongName();

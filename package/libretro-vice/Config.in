@@ -1,0 +1,9 @@
+config BR2_PACKAGE_LIBRETRO_VICE
+	bool "libretro-vice"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	help
+	  VICE is a libretro core for the Commodore 64, VIC-20,
+	  PET, Plus/4 and CBM-II emulators.
+
+	  https://github.com/libretro/libretro-vice

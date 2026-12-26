@@ -1,0 +1,43 @@
+# Buildroot (full clone — regenerate with: git clone https://github.com/buildroot/buildroot.git buildroot)
+buildroot/
+
+# Build output
+buildroot/output/
+buildroot/dl/
+build.log
+
+# Generated images
+*.img
+*.img.gz
+
+# Temporary files
+tmp/
+
+# ROMs (but keep the folder structure: .gitkeep markers and readmes).
+# Order matters: "Games/**/*" also excludes the *subdirectories*, and git
+# cannot re-include a file whose parent directory is excluded - so the
+# directories have to be re-included before the markers inside them.
+Games/**/*
+!Games/**/
+!Games/**/.gitkeep
+!Games/**/README*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# OS/editor files
+.DS_Store
+*~
+*.swp
+.vscode/
+.idea/
+
+# Build artifacts
+*.o
+*.so
+*.a
+
+# dl/ directory contains source download caches - these are large files
+# that Buildroot downloads automatically and should not be tracked in git
+dl/

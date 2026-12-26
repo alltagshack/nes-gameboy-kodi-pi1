@@ -1,0 +1,13 @@
+# Mount USB mass storage under /media as soon as a partition appears, and
+# unmount it when it is pulled.  Kodi does not mount anything itself - its
+# CUDevProvider only lists what /proc/mounts already shows - so without this a
+# stick is announced and never appears in "Files".  See /usr/sbin/usb-mount.
+#
+# sd[a-z]     a stick without a partition table ("superfloppy"), blkid decides
+# sd[a-z][0-9]  the usual partition; the whole disk finds no filesystem then
+#
+# Log: /var/log/usb-mount.log (tmpfs, includes dmesg at every remove)
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[a-z]", RUN+="/usr/sbin/usb-mount add %k"
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]", RUN+="/usr/sbin/usb-mount add %k"
+ACTION=="remove", SUBSYSTEM=="block", KERNEL=="sd[a-z]", RUN+="/usr/sbin/usb-mount remove %k"
+ACTION=="remove", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]", RUN+="/usr/sbin/usb-mount remove %k"

@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Buildroot <buildroot@example.org>
+Date: Thu, 12 Nov 2026 02:47:45 +0100
+Subject: [PATCH] Fix struct stat ABI mismatch with uClibc-ng
+
+The Makefile forces -D_XOPEN_SOURCE=500 for every non-MSVC platform.
+With uClibc-ng that hides __USE_MISC / __USE_XOPEN2K8 in
+libc/sysdeps/linux/common-generic/bits/stat.h, so struct stat and
+struct stat64 are compiled with the 104 byte layout that stores the
+timestamps as plain int fields.
+
+uClibc-ng itself is built with _DEFAULT_SOURCE, so its stat64() writes
+the 128 byte layout that uses struct timespec.  Callers compiled with
+_XOPEN_SOURCE=500 therefore hand a 104 byte buffer to a function that
+stores 128 bytes into it.
+
+retro_vfs_stat_impl() puts struct stat on the stack and passes it to
+stat64().  On aarch64/uClibc-ng the extra 24 bytes overwrite the
+caller's stack frame, corrupting the saved return address; the very
+first path_is_valid() call in retro_load_game() then jumps to a bogus
+address and crashes.  This is why every arcade game fails to start.
+
+mame2003-plus is the only libretro core in this image that forces
+_XOPEN_SOURCE=500, which is why only the arcade core is affected.
+
+Defining _DEFAULT_SOURCE keeps the XOPEN visibility but selects the
+same struct stat layout as the C library.
+
+Signed-off-by: Buildroot <buildroot@example.org>
+---
+ Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/Makefile
++++ b/Makefile
+@@ -796,7 +796,7 @@
+ 
+ # All MSVC platforms
+ ifeq (,$(findstring msvc,$(platform)))
+-	CFLAGS += -D_XOPEN_SOURCE=500 -fomit-frame-pointer -fstrict-aliasing
++	CFLAGS += -D_XOPEN_SOURCE=500 -D_DEFAULT_SOURCE -fomit-frame-pointer -fstrict-aliasing
+ endif
+ 
+ # All MSVC platforms except the SNC PS3
+-- 
+2.39.5
+

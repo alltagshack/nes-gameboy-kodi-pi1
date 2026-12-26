@@ -1,0 +1,101 @@
+#!/bin/sh
+#
+# audio-test - play test tones and record what ALSA does with them
+#
+# Writes everything to /var/log/audio-test.log (appended, one block per run):
+# the sound cards, the default PCM, and for a 48 kHz and a 44.1 kHz tone the
+# hw_params and status of the playback stream *while it is playing*, plus the
+# kernel's xrun messages.  That is the difference between "it crackles" and a
+# diagnosis: an xrun means the buffer ran empty, a wrong rate means the I2S
+# clock is inexact, and a clean run means the crackle is not in ALSA at all.
+#
+# Run by hand from the console:  audio-test
+#
+# /var/log is tmpfs: this log never touches the SD card.  It is gone after a
+# power cycle, so read it from the console while the system runs.
+umask 0002
+LOG=/var/log/audio-test.log
+
+# The card may still be probing when this runs at boot.
+i=0
+while [ ! -e /dev/snd/controlC0 ] && [ $i -lt 20 ]; do
+    sleep 0.5
+    i=$((i + 1))
+done
+
+{
+    echo
+    echo "================ $(date) ================"
+    uname -a
+    echo "--- cards"
+    cat /proc/asound/cards 2>/dev/null
+    echo "--- devices"
+    cat /proc/asound/devices 2>/dev/null
+    echo "--- default PCM (/etc/asound.conf)"
+    cat /etc/asound.conf 2>/dev/null
+    echo "--- /dev/snd"
+    ls -l /dev/snd 2>/dev/null
+
+    # The real I2S/PCM clock rate, if the clock framework exposes it: a DAC
+    # playing 0.83x realtime means the clock is not at the requested rate.
+    mount -t debugfs none /sys/kernel/debug 2>/dev/null
+    echo "--- clocks (PCM/I2S)"
+    grep -iE "pcm|i2s|plld" /sys/kernel/debug/clk/clk_summary 2>/dev/null | head -12
+
+    test_rate()
+    {
+        rate=$1
+        echo "--- $rate Hz, 440 Hz sine, 4 s"
+        ffmpeg -nostdin -loglevel warning -f lavfi \
+            -i "sine=frequency=440:duration=4" -ar "$rate" -ac 2 \
+            -y "/tmp/at-$rate.wav"
+        # debug level: ffmpeg's ALSA output logs the negotiated rate, period
+        # and buffer size, which /proc does not always show us in time.
+        ffmpeg -nostdin -loglevel debug -i "/tmp/at-$rate.wav" \
+            -f alsa default > "/tmp/at-$rate.play" 2>&1 &
+        pid=$!
+        sleep 1.5
+        # The app may open any card/device, so ask each PCM whether it is the
+        # one running right now - reading card0/pcm0p unconditionally (the
+        # first version) reported "closed" for the HDMI card while the sound
+        # went to the DAC.
+        for st in /proc/asound/card*/pcm*/sub*/status; do
+            case "$(cat "$st" 2>/dev/null)" in
+            *RUNNING*|*XRUN*|*DRAINING*)
+                echo "hw_params while playing ($st):"
+                cat "${st%status}hw_params" 2>/dev/null
+                echo "status while playing ($st):"
+                cat "$st" 2>/dev/null
+                ;;
+            esac
+        done
+        echo "clocks while playing:"
+        grep -iE "pcm|plld" /sys/kernel/debug/clk/clk_summary 2>/dev/null | head -6
+        wait $pid
+        echo "player exit: $?"
+        # A player that did not exit would hold the device for the next test
+        # (observed: phase 2 failed with "Device or resource busy").
+        kill -9 $pid 2>/dev/null
+        wait $pid 2>/dev/null
+        grep -i "alsa" "/tmp/at-$rate.play" | head -20
+        grep -c "xrun" "/tmp/at-$rate.play" | sed 's/^/xrun messages: /'
+    }
+
+    # Twice: once with the panel copier running, once without.  If the xruns
+    # disappear without it, the copier is the cause; if not, the audio path
+    # itself is.
+    echo "### phase 1: panel copier running"
+    test_rate 48000
+    test_rate 44100
+
+    echo "### phase 2: panel copier stopped"
+    /etc/init.d/S15fbcp stop
+    sleep 1
+    test_rate 48000
+    test_rate 44100
+    /etc/init.d/S15fbcp start
+
+    echo "--- kernel xrun messages"
+    dmesg 2>/dev/null | grep -iE "xrun|underrun|overrun" | tail -20
+    echo "=== done"
+} >> "$LOG" 2>&1

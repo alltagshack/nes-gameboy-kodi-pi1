@@ -1,0 +1,103 @@
+#!/bin/sh
+# Start EmulationStation on the legacy firmware display (DispmanX).
+set -u
+
+# The log (/var/log/es.log) becomes 0664, so group "users" can edit it.
+# /var/log is a symlink to /tmp: RAM only, nothing hits the SD card.
+umask 0002
+
+export HOME=/root
+
+# CONSOLE: ES's QUICK ACCESS menu drops /tmp/es-console and quits;
+# inittab respawns this script, so the shell has to be started here.
+# Deliberately no VT switch - SDL2's RPI (DispmanX) backend does not handle
+# it and ES consumes F1-F4, so Ctrl+Alt+Fn never gets through.  The marker is
+# removed before the shell starts, so "exit" comes back to ES.
+if [ -f /tmp/es-console ]; then
+	rm -f /tmp/es-console
+	cd "$HOME" 2>/dev/null || true
+	# Make sure the cursor is visible for this shell (ESC[?25h is the
+	# standard "show cursor" sequence, handled by the console driver).
+	printf '\033[?25h'
+	# Blink as well, if the console supports it.
+	echo 1 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null || true
+	printf '\nConsole on tty1. Type "exit" to return to EmulationStation.\n\n'
+	exec /bin/sh
+fi
+
+# Legacy display stack: SDL's RPI driver talks DispmanX, and its EGL/GLES
+# come from userland in /opt/vc.
+export SDL_VIDEODRIVER=rpi
+export SDL_AUDIODRIVER=alsa
+export LD_LIBRARY_PATH=/opt/vc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+
+mkdir -p /root/.emulationstation 2>/dev/null || true
+mkdir -p /root/.emulationstation/saves \
+	/root/.emulationstation/screenshots 2>/dev/null || true
+
+# Wait for at least one input and one ALSA device (best effort).  One
+# deadline per group instead of independent 10-second loops: the old version
+# could block boot for up to 30 s when a device would never show up (e.g. no
+# gamepad plugged in).  Worst case here is 2 s + 2 s, typical case immediate.
+# There is no /dev/dri/card0 on the legacy display stack (DispmanX, no KMS).
+wait_for() {
+	# $1 = shell glob, $2 = maximum number of 0.5 s steps
+	i=0
+	while [ "$i" -lt "$2" ]; do
+		for f in $1; do
+			[ -e "$f" ] && return 0
+		done
+		sleep 0.5
+		i=$((i + 1))
+	done
+	return 1
+}
+
+wait_for_card() {
+	# $1 = lower-case awk regex matched against /proc/asound/cards
+	i=0
+	while [ "$i" -lt 4 ]; do
+		card=$(awk -v re="$1" \
+			'$1 ~ /^[0-9]+$/ && tolower($0) ~ re { print $1; exit }' \
+			/proc/asound/cards 2>/dev/null || true)
+		[ -n "${card:-}" ] && return 0
+		sleep 0.5
+		i=$((i + 1))
+	done
+	return 1
+}
+
+wait_for '/dev/input/event*' 4 || true
+wait_for '/dev/snd/controlC*' 4 || true
+
+# Route ALSA's default PCM for EmulationStation and RetroArch.  The helper
+# prefers HDMI when the connected display advertises PCM audio in its EDID
+# and falls back to the HiFiBerry DAC otherwise (same policy as Kodi).  It
+# selects cards by name, not number.
+#
+# The built-in bcm2835 HDMI card can appear before the udev-loaded
+# HiFiBerry modules, so wait briefly for both before deciding.
+wait_for_card 'hifiberr' || true
+wait_for_card 'bcm2835.*hdmi' || true
+ALSA_ROUTE=$(/usr/bin/alsa-set-default 2>&1) || true
+if [ -n "${ALSA_ROUTE:-}" ]; then
+	echo "${ALSA_ROUTE}"
+	printf 'start-emulationstation: %s\n' "${ALSA_ROUTE}" >>/var/log/es.log 2>&1 || true
+fi
+
+if [ -x /usr/sbin/alsactl ] && [ -f /etc/asound.state ]; then
+	/usr/sbin/alsactl restore >/dev/null 2>&1 || true
+fi
+
+# KODI-FIRST (one shot): if /roms/kodi-first exists, this boot starts Kodi
+# instead of EmulationStation, so the diagnosis log holds only Kodi's phase.
+# The marker is moved away before Kodi starts; when Kodi exits, inittab
+# respawns this script and ES comes back by itself.
+if [ -f /roms/kodi-first ]; then
+	mv -f /roms/kodi-first /tmp/kodi-first.used 2>/dev/null || true
+	echo "kodi-first: starting Kodi instead of EmulationStation"
+	exec /usr/bin/batocera-kodi
+fi
+# /var/log is tmpfs (RAM): this log never touches the SD card, but it is gone
+# after a power cycle - read it from the console while the system runs.
+exec /usr/bin/emulationstation "$@" >>/var/log/es.log 2>&1

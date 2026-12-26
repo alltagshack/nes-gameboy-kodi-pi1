@@ -1,0 +1,12 @@
+#!/bin/sh
+
+case " $* " in
+	*" -r "*|*" --reboot "*)
+		sync
+		exec /sbin/reboot
+		;;
+	*)
+		sync
+		exec /sbin/poweroff
+		;;
+esac

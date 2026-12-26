@@ -1,0 +1,144 @@
+# Raspberry Pi 1 / Zero (A/B/A+/B+/CM1/Zero/Zero W) - EmulationStation + Kodi
+#
+# 32-bit ARMv6, hard-float, glibc.  Based on Buildroot's upstream
+# raspberrypi_defconfig, but with the media stack needed by
+# EmulationStation, RetroArch and Kodi 18 on the VideoCore IV GPU.
+#
+# This file must stay a *minimal* defconfig (one line per symbol that
+# differs from the Buildroot default).  Regenerate it with:
+#   ./build.sh menuconfig && make -C buildroot savedefconfig
+
+# --- Architecture / toolchain ------------------------------------------------
+BR2_arm=y
+BR2_arm1176jzf_s=y
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_ARMV6_EABIHF_GLIBC_STABLE=y
+
+# Our packages are git checkouts without Buildroot .hash files.
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=n
+
+# --- System ------------------------------------------------------------------
+BR2_TARGET_GENERIC_HOSTNAME="pi1-retro"
+BR2_TARGET_GENERIC_ISSUE="Raspberry Pi 1 / Zero EmulationStation / Kodi"
+# No DHCP on purpose: Buildroot's ifupdown-scripts writes
+#     iface eth0 inet dhcp
+#       wait-delay 15
+# into /etc/network/interfaces, and busybox ifup honours that delay - so
+# booting without an Ethernet cable blocked S40network for up to 15 s.
+# With BR2_SYSTEM_DHCP empty only loopback is configured, which comes up
+# instantly.  There is no SSH server either; logs are read from the SD card.
+#
+# NOTE: keep the eudev line below uncommented.  It selects
+# BR2_PACKAGE_HAS_UDEV, which kodi-peripheral-joystick depends on - without
+# it Kodi has no joystick driver and the gamepad is dead.
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_EUDEV=y
+
+# --- Kernel: Raspberry Pi fork, bcmrpi (ARMv6) --------------------------------
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL=y
+BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION="$(call github,raspberrypi,linux,21b410140c47ffab5668399f6f143c7d7b935c8b)/linux-21b410140c47ffab5668399f6f143c7d7b935c8b.tar.gz"
+BR2_LINUX_KERNEL_DEFCONFIG="bcmrpi"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="board/pi1/linux.fragment"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+# bcm2708-rpi-zero(-w) are required for the Pi Zero; without them the
+# Zero has no device tree and will not boot.
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2708-rpi-b-rev1 broadcom/bcm2708-rpi-b broadcom/bcm2708-rpi-b-plus broadcom/bcm2708-rpi-cm broadcom/bcm2708-rpi-zero broadcom/bcm2708-rpi-zero-w"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+
+# --- Raspberry Pi firmware / boot files --------------------------------------
+BR2_PACKAGE_RPI_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE_BOOTCODE_BIN=y
+BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI=y
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="board/pi1/config.txt"
+BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="board/pi1/cmdline.txt"
+BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTB_OVERLAYS=y
+
+# --- Root filesystem ---------------------------------------------------------
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="384M"
+# BR2_TARGET_ROOTFS_TAR is not set
+BR2_ROOTFS_OVERLAY="board/pi1/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="board/pi1/post-build.sh"
+BR2_ROOTFS_POST_FAKEROOT_SCRIPT="board/pi1/post-fakeroot.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="board/pi1/post-image.sh"
+
+# --- Host tools --------------------------------------------------------------
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_KMOD_XZ=y
+BR2_PACKAGE_HOST_MTOOLS=y
+
+# --- Basic runtime -----------------------------------------------------------
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+BR2_PACKAGE_XZ=y
+BR2_PACKAGE_KMOD=y
+BR2_PACKAGE_KMOD_TOOLS=y
+BR2_INSTALL_LIBSTDCPP=y
+BR2_PACKAGE_ZLIB=y
+BR2_PACKAGE_OPENSSL=y
+BR2_PACKAGE_FREETYPE=y
+BR2_PACKAGE_LIBPNG=y
+BR2_PACKAGE_RAPIDJSON=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
+
+# --- Audio / input -----------------------------------------------------------
+BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_ALSA_UTILS=y
+BR2_PACKAGE_LIBEVDEV=y
+BR2_PACKAGE_XKEYBOARD_CONFIG=y
+
+# --- OpenGL ES (VideoCore IV via vc-userland, legacy DispmanX stack) ---------
+# No Mesa / libdrm / GBM / KMSDRM: GLES and EGL come from vc-userland in
+# /opt/vc, which is also the Buildroot provider for the libgles/libegl
+# virtual packages.
+BR2_PACKAGE_SDL2=y
+BR2_PACKAGE_SDL2_OPENGLES=y
+BR2_PACKAGE_SDL2_MIXER=y
+
+# --- Python for Kodi ---------------------------------------------------------
+# Kodi needs the .py modules, not only precompiled .pyc files.
+BR2_PACKAGE_PYTHON3=y
+BR2_PACKAGE_PYTHON3_PY_PYC=y
+
+# --- Kodi -------------------------------------------------------------------
+# Kodi 21 is gone: it never reached the Pi's video decoder (V4L2 M2M instead
+# of MMAL).  Kodi 18 (package/kodi18) uses the Raspberry Pi platform code and
+# ffmpeg 4.0 (BR2_PACKAGE_FFMPEG40 below).  peripheral.joystick is the
+# binary addon providing joystick drivers and button maps (Kodi 18 has
+# no built-in joystick support; the Leia build is a shadow package).
+BR2_PACKAGE_KODI_PERIPHERAL_JOYSTICK=y
+
+# --- Frontend: EmulationStation + RetroArch ---------------------------------
+BR2_PACKAGE_RETROARCH=y
+BR2_PACKAGE_RETROARCH_JOYPAD_AUTOCONFIG=y
+BR2_PACKAGE_RETROARCH_RGUI=y
+# BR2_PACKAGE_RETROARCH_OZONE is not set
+BR2_PACKAGE_EMULATIONSTATION=y
+
+# --- libretro cores ----------------------------------------------------------
+# Core selection matches RetroPie's defaults for the armv6 platform
+# (scriptmodules/libretrocores/lr-*.sh: isPlatform "armv6" && def=1):
+#   NES   -> lr-quicknes        (lr-fceumm is *not* default on armv6)
+#   SNES  -> lr-snes9x2002      (lr-snes9x2010 is *not* default on armv6)
+#   GB/GBC -> lr-gambatte
+BR2_PACKAGE_LIBRETRO_QUICKNES=y
+BR2_PACKAGE_LIBRETRO_SNES9X2002=y
+BR2_PACKAGE_LIBRETRO_GAMBATTE=y
+# Mega Drive: Picodrive is RetroPie's default on the Pi 1 / Pi 0 (its ARM
+# assembly paths reach full speed on an ARM1176; Genesis Plus GX is only
+# recommended from the Pi 2 on).  Enabled after a qemu-arm run proved the
+# ARM asm variant stable - see package/libretro-picodrive/libretro-picodrive.mk.
+BR2_PACKAGE_LIBRETRO_PICODRIVE=y
+# Legacy (DispmanX) display stack: userland GLES/EGL/bcm_host/MMAL and the
+# SPI panel driver fbcp-ili9341.
+BR2_PACKAGE_EXPAND_ROOTFS=y
+BR2_PACKAGE_VC_USERLAND=y
+BR2_PACKAGE_FBCP_ILI9341=y
+BR2_PACKAGE_FFMPEG40=y
+BR2_PACKAGE_KODI18=y
+# C64 is not offered: neither Frodo (removed from the tree) nor VICE reaches
+# full C64 speed on the ARM1176 (audible in the SID output).
+# BR2_PACKAGE_LIBRETRO_VICE is not set
+# BR2_PACKAGE_LIBRETRO_MAME2003PLUS is not set

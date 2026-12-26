@@ -1,0 +1,152 @@
+#!/bin/sh
+# Kodi launcher used by EmulationStation's "KODI MEDIA CENTER" entry.
+#
+# Kodi 21 exits with:
+#   0  = normal quit
+#   64 = power off
+#   65 = restart application
+#   66 = reboot
+#
+# EmulationStation expects:
+#   10 = reboot
+#   11 = shutdown
+# so the exit codes are translated here.
+set -u
+
+# The log files (kodi.out.log, kodi.log - both in /var/log) become 0664, so
+# group "users" can edit them.  Kodi inherits this umask for its own log.
+umask 0002
+
+KODI_BIN=/usr/lib/kodi/kodi-rbpi
+# The legacy stack keeps its libraries under /opt/<name> (userland,
+# ffmpeg 4.0, fmt 5, taglib 1) - the loader does not search those.
+export LD_LIBRARY_PATH=/opt/vc/lib:/opt/ffmpeg40/lib:/opt/fmt5/lib:/opt/taglib1/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+# A 512 MB Pi 1 exposes roughly 380 MB MemTotal with gpu_mem_512=64.
+# 256 MB boards (with gpu_mem_256=32) expose about 220 MB.
+MIN_MEM_KB=300000
+
+# Empty = Kodi logs at its default level (LOG_LEVEL_NORMAL, notice and
+# above).  --debug adds every DEBUG line - useful while chasing a bug, but by
+# far the biggest writer of a session (~70 kB/min), and /var/log is tmpfs, so
+# none of it would survive a power cycle anyway.  The level does not affect
+# completeness: PosixInterfaceForCLog::PrintLogString() fflush()es after every
+# line, so a crash always leaves a kodi.log that is complete up to the crash.
+KODI_DEBUG=""
+
+mem_total=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null || true)
+if [ -z "${mem_total:-}" ] || [ "${mem_total}" -lt "${MIN_MEM_KB}" ]; then
+	msg="Kodi benoetigt mindestens 512 MB RAM. Auf diesem Board ist Kodi deaktiviert."
+	echo "${msg}" >&2
+	echo "${msg}" > /dev/tty1 2>/dev/null || true
+	sleep 5
+	exit 1
+fi
+
+if [ ! -x "${KODI_BIN}" ]; then
+	echo "Kodi binary not found: ${KODI_BIN}" >&2
+	exit 1
+fi
+
+export HOME=/root
+
+# NOTE: KODI_HOME must stay *unset*.  Kodi treats it as its data path
+# (xbmc/settings/SettingsComponent.cpp: "if (getenv(envAppHome))
+# appPath = getenv(envAppHome)") and it skips the sanity check that would
+# otherwise verify <data>/userdata.  Our binary lives in /usr/lib/kodi,
+# but the data lives in /usr/share/kodi:
+#     -DBIN_INSTALL_PATH="/usr/lib/kodi"  -DINSTALL_PATH="/usr/share/kodi"
+# and only /usr/share/kodi has userdata/, media/ and 53 of the 54 addons.
+# Exporting KODI_HOME=/usr/lib/kodi pointed special://xbmc at a directory
+# that has neither, so Kodi failed before it could write anything to its
+# log - which is why kodi.log came back empty.
+
+# Taken from Buildroot's own /usr/bin/kodi launcher ("Fix wasting RAM due
+# to fragmentation"): without it glibc keeps growing its dynamic mmap
+# threshold and Kodi's allocation pattern fragments the heap.  On a 512 MB
+# Pi 1 that is real memory.  (The other export in that script,
+# __GL_YIELD=USLEEP, is an NVIDIA workaround and irrelevant for VideoCore.)
+export MALLOC_MMAP_THRESHOLD_=131072
+
+# Kodi-Verzeichnisstruktur mit Schreibberechtigung anlegen
+KODI_DIR="${HOME}/.kodi"
+mkdir -p "${KODI_DIR}/temp" 2>/dev/null || true
+mkdir -p "${KODI_DIR}/userdata" 2>/dev/null || true
+mkdir -p "${KODI_DIR}/userdata/keymaps" 2>/dev/null || true
+mkdir -p "${KODI_DIR}/addons" 2>/dev/null || true
+chmod -R 777 "${KODI_DIR}" 2>/dev/null || true
+
+# stdout/stderr of kodi.bin go to a file of their own.  Everything Kodi
+# prints *before* its logger is up - e.g. "Unable to find path to kodi
+# data files!" followed by exit(1), or an uncaught C++ exception from
+# terminate() - only ever reaches stderr, never kodi.log.
+# Both logs live in /var/log - a symlink to /tmp, i.e. tmpfs: nothing is
+# written to the SD card while the system runs.  kodi.out.log is stdout and
+# stderr, kodi.log is written by Kodi itself into the same directory.  They
+# vanish with the RAM - read them from the console while the system runs.
+OUT_LOG="/var/log/kodi.out.log"
+: > "${OUT_LOG}" 2>/dev/null || OUT_LOG=/dev/null
+echo "=== batocera-kodi $(date '+%Y-%m-%d %H:%M:%S') ===" >> "${OUT_LOG}" 2>/dev/null || true
+
+# Core dump as a last resort, so a crash can be analysed offline with the
+# Buildroot cross-gdb:
+#   output/host/bin/arm-linux-gdb output/target/usr/lib/kodi/kodi.bin <core>
+#   (gdb) bt
+#
+# rootfs.ext2 is a fixed 512 MB, so the dump must never be allowed to fill
+# the image.  busybox here is built without FEATURE_DF_FANCY, which makes
+# `df` output unreliable to parse, so instead of checking free space we
+# impose a hard RLIMIT_CORE of 150 MB - the kernel truncates the dump
+# there.  Comment the next two lines out if you do not want dumps at all.
+core_file="${KODI_DIR}/core"
+ulimit -c 307200 2>/dev/null || true   # 307200 * 512 B = 150 MB
+echo "${core_file}" > /proc/sys/kernel/core_pattern 2>/dev/null || true
+rm -f "${core_file}" 2>/dev/null || true
+
+# Gamepad-/Tastatur-Mapping von EmulationStation in Kodi-Keymaps
+# uebersetzen.  Ausgabe nach /var/log/kodi.out.log, damit man sieht,
+# ob ueberhaupt etwas konvertiert wurde und welches Geraet gefunden wurde.
+/usr/bin/python3 -u /usr/bin/es-input-to-kodi.py >> "${OUT_LOG}" 2>&1 || true
+
+# We deliberately do *not* call Buildroot's /usr/bin/br-kodi wrapper: it
+# runs poweroff/reboot itself on exit codes 64/66 (EmulationStation must
+# see them to shut down cleanly) and, worse, retries forever on any other
+# non-zero status - a failing Kodi would end up in an endless crash loop
+# instead of returning to EmulationStation.  We call kodi.bin once and
+# translate the status ourselves.
+while :; do
+	# Choose HDMI audio only when the monitor/TV advertises PCM audio in its
+	# EDID; otherwise use the HiFiBerry DAC through ALSA "default".  This
+	# updates ~/.kodi/userdata/guisettings.xml before Kodi starts.
+	/usr/bin/python3 -u /usr/bin/kodi-audio-device.py >> "${OUT_LOG}" 2>&1 || true
+
+	# Kodi writes its own log directly to /var/log/kodi.log (patched in the
+	# kodi18 package) - one file, no wrapper mirror loop.  /var/log is tmpfs,
+	# so it costs no SD writes but is gone after a power cut.
+	# shellcheck disable=SC2086  # KODI_DEBUG must word-split
+	"${KODI_BIN}" --standalone -fs -n ${KODI_DEBUG} >> "${OUT_LOG}" 2>&1
+	rc=$?
+
+	case "${rc}" in
+		0)
+			exit 0
+			;;
+		64)
+			# Kodi power off -> EmulationStation shutdown
+			exit 11
+			;;
+		66)
+			# Kodi reboot -> EmulationStation reboot
+			exit 10
+			;;
+		65)
+			# Restart application
+			continue
+			;;
+		*)
+			# Not a clean exit.  Tell ES what happened; the details are
+			# in kodi.log and kodi.out.log (stderr).
+			echo "kodi exited with status ${rc}, see ${OUT_LOG} and /var/log/kodi.log" >> "${OUT_LOG}"
+			exit "${rc}"
+			;;
+	esac
+done

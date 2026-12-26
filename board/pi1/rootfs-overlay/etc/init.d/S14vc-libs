@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# S14vc-libs - make the userland libraries findable
+#
+# bcm_host, EGL/GLESv2 (the Broadcom ones) and MMAL live in /opt/vc/lib,
+# which is not in the dynamic loader's search path, and this image has no
+# ldconfig to add it.  Without this every program using them needs
+# LD_LIBRARY_PATH - a manual "emulationstation" start failed exactly there
+# ("libbrcmEGL.so: cannot open shared object file").
+#
+# /usr/lib is searched by default, so the libraries are linked there.  Runs
+# before S15fbcp and long before EmulationStation and RetroArch.
+
+case "$1" in
+start)
+	mkdir -p /usr/lib
+	for so in /opt/vc/lib/*.so; do
+		[ -e "$so" ] || continue
+		ln -sf "../../opt/vc/lib/${so##*/}" "/usr/lib/${so##*/}"
+	done
+	;;
+esac
+exit 0

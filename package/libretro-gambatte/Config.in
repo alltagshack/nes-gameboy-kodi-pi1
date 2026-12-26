@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_GAMBATTE
+	bool "libretro-gambatte"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	help
+	  Gambatte is a libretro core for the Game Boy and Game Boy
+	  Color. Very high emulation accuracy at very low CPU cost -
+	  the standard choice for weak hardware.
+
+	  https://github.com/libretro/gambatte-libretro

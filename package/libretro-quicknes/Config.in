@@ -1,0 +1,10 @@
+config BR2_PACKAGE_LIBRETRO_QUICKNES
+	bool "libretro-quicknes"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	help
+	  QuickNES is a fast and accurate libretro core for the Nintendo
+	  Entertainment System (NES) emulator. Well suited for low-end
+	  hardware such as the Raspberry Pi 1.
+
+	  https://github.com/libretro/QuickNES_Core

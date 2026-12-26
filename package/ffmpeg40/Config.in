@@ -1,0 +1,9 @@
+config BR2_PACKAGE_FFMPEG40
+	bool "ffmpeg 4.0 (needed by Kodi 18)"
+	depends on BR2_arm
+	help
+	  ffmpeg 4.0.6, installed to /opt/ffmpeg40 so that it can coexist with
+	  the tree's ffmpeg 6.1 (which VLC and others use).  Kodi 18 only
+	  builds against the ffmpeg 4.0 API.
+
+	  https://ffmpeg.org

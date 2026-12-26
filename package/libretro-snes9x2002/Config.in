@@ -1,0 +1,11 @@
+config BR2_PACKAGE_LIBRETRO_SNES9X2002
+	bool "libretro-snes9x2002"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	help
+	  Snes9x 2002 is a libretro core for the Super Nintendo
+	  Entertainment System (SNES) emulator. This older snapshot is
+	  the recommended core for the Raspberry Pi 1 / Pi 0, where it
+	  provides full speed at the cost of some accuracy.
+
+	  https://github.com/libretro/snes9x2002

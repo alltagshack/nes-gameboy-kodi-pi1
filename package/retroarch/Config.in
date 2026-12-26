@@ -1,0 +1,25 @@
+config BR2_PACKAGE_RETROARCH
+	bool "retroarch"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	select BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ZLIB
+	help
+	  RetroArch is the reference frontend for the libretro API.
+
+	  https://www.retroarch.com/
+
+if BR2_PACKAGE_RETROARCH
+
+config BR2_PACKAGE_RETROARCH_OZONE
+	bool "Ozone menu driver"
+	default y
+
+config BR2_PACKAGE_RETROARCH_RGUI
+	bool "RGUI menu driver"
+
+config BR2_PACKAGE_RETROARCH_XMB
+	bool "XMB menu driver"
+
+endif

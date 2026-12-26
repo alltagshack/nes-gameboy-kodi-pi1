@@ -1,0 +1,19 @@
+From: Buildroot EmulationStation package
+Subject: [PATCH] Log: include unistd.h for gettid()
+
+uClibc-ng does not pull in <unistd.h> transitively, so gettid() is not
+declared. Include it explicitly on Linux.
+
+--- a/es-core/src/Log.cpp
++++ b/es-core/src/Log.cpp
+@@ -16,6 +16,10 @@
+ #include <thread>
+ #include <condition_variable>
+ 
++#if defined(__linux__)
++#include <unistd.h>
++#endif
++
+ #if WIN32
+ #include <Windows.h>
+ #endif

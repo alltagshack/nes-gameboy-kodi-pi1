@@ -1,0 +1,11 @@
+config BR2_PACKAGE_EXPAND_ROOTFS
+	bool "expand-rootfs"
+	select BR2_PACKAGE_E2FSPROGS
+	select BR2_PACKAGE_E2FSPROGS_RESIZE2FS
+	help
+	  Grow the root partition to the size of the SD card on first boot
+	  and resize the ext4 filesystem online (no reboot, no unmount).
+
+	  The shipped sdcard.img is 436 MB; written to a larger card, the
+	  rest would stay unused.  S13expand-rootfs rewrites the MBR entry and
+	  updates the running kernel via BLKPG, then runs resize2fs.

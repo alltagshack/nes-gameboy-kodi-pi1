@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<theme>
+	<formatVersion>6</formatVersion>
+
+	<!-- System overview: horizontal carousel with per-system logos -->
+	<view name="system">
+		<carousel name="systemcarousel">
+			<pos>0.02 0.10</pos>
+			<size>0.96 0.52</size>
+			<type>horizontal</type>
+			<color>#141B26</color>
+			<colorEnd>#0E141C</colorEnd>
+			<gradientType>vertical</gradientType>
+			<logoSize>0.26 0.625</logoSize>
+			<minLogoOpacity>0.25</minLogoOpacity>
+			<transitionSpeed>450</transitionSpeed>
+		</carousel>
+
+		<image name="logo">
+			<path>./$system/logo.png</path>
+		</image>
+
+		<text name="systemInfo">
+			<pos>0.0 0.70</pos>
+			<size>1.0 0.10</size>
+			<alignment>center</alignment>
+			<verticalAlignment>center</verticalAlignment>
+			<color>#9AA7B4</color>
+			<fontSize>0.034</fontSize>
+			<backgroundColor>transparent</backgroundColor>
+		</text>
+	</view>
+
+	<!-- Gamelist: system logo top right, game list left -->
+	<view name="basic">
+		<image name="logo">
+			<path>./$system/logo.png</path>
+			<pos>0.63 0.10</pos>
+			<size>0.34 0.425</size>
+			<origin>0 0</origin>
+		</image>
+
+		<textlist name="gamelist">
+			<pos>0.04 0.06</pos>
+			<size>0.55 0.84</size>
+			<alignment>left</alignment>
+			<fontSize>0.046</fontSize>
+			<horizontalMargin>0.015</horizontalMargin>
+			<primaryColor>#C9D4E0</primaryColor>
+			<secondaryColor>#77828F</secondaryColor>
+			<selectedColor>#FFFFFF</selectedColor>
+			<selectorColor>#1B4F9F</selectorColor>
+			<selectorColorEnd>#2E6EF4</selectorColorEnd>
+			<scrollbarColor>#33404F</scrollbarColor>
+		</textlist>
+	</view>
+</theme>

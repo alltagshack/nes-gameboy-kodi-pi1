@@ -1,0 +1,81 @@
+# Raspberry Pi 1 / Zero / CM1 boot configuration
+#
+# The firmware starts the 32-bit zImage and owns the display through the
+# legacy firmware stack (DispmanX): EmulationStation (SDL2/RPI), RetroArch
+# (DispmanX) and Kodi 18 (MMAL/DispmanX) all render through the GPU firmware.
+# There is no KMS/DRM driver.
+
+start_file=start.elf
+fixup_file=fixup.dat
+kernel=zImage
+
+disable_overscan=1
+
+# Avoid firmware warnings / display resets on the legacy display stack.
+avoid_warnings=2
+
+# GPU memory split for the firmware: the display (DispmanX), fbcp-ili9341's
+# snapshot buffer and Kodi's MMAL video decoder live in the VPU's memory.
+# On a 256 MB board Kodi is disabled at runtime by /usr/bin/batocera-kodi,
+# while EmulationStation still boots.
+gpu_mem_256=32
+gpu_mem_512=64
+gpu_mem_1024=64
+
+# --- Display: legacy firmware stack (DispmanX), NOT KMS ---------------------
+# vc4-kms-v3d is deliberately absent and the kernel has no DRM/KMS driver.
+# With KMS, DispmanX is locked out (proven: /var/log/dispmanx-test.log - display
+# ids 0-4 fail under fkms, all open without KMS), and DispmanX is what the
+# panel driver (fbcp-ili9341), Kodi's Raspberry Pi decoder and the fast
+# GPU-composited copy need.
+# The firmware framebuffer (bcm2708_fb) provides the display instead; HDMI
+# timing comes from hdmi_group/hdmi_mode below.
+#
+# The backlight of the SPI panel (GPIO22) used to be driven by fbtft - with
+# no overlay for the panel any more, the firmware has to set it.
+gpio=22=op,dh
+
+# --- Audio: HiFiBerry DAC, or HDMI if the display supports audio -----------
+# dtparam=audio=on is deliberately *absent*: it would also enable the
+# unused bcm2835 Headphones card.  cmdline.txt passes
+# snd_bcm2835.enable_hdmi=1 instead, which registers only the
+# "bcm2835 HDMI 1" ALSA card (the base DTB already sets
+# snd_bcm2835.enable_headphones=0).  start-emulationstation (via
+# /usr/bin/alsa-set-default) routes ALSA "default" to HDMI when the
+# connected display advertises PCM audio in its EDID and to the HiFiBerry
+# DAC otherwise; Kodi does the same via kodi-audio-device.py.
+#
+# The plain HiFiBerry DAC has no dedicated machine driver in this kernel -
+# CONFIG_SND_BCM2708_SOC_HIFIBERRY_DAC selects SND_RPI_SIMPLE_SOUNDCARD,
+# and the alias
+#     of:N*T*Chifiberry,hifiberry-dac -> snd_soc_rpi_simple_soundcard
+# plus of:N*T*Cti,pcm5102a -> snd_soc_pcm5102a
+# let udev autoload both.  GPIO18-21 (I2S) do not collide with the
+# display overlay below (GPIO17/22/24/25).
+dtoverlay=hifiberry-dac
+
+# --- SPI panel: Waveshare 3.5" ILI9486, 480x320 ----------------------------
+# No piscreen overlay: fbcp-ili9341 drives the SPI0 controller and the panel
+# itself (DC, reset, init, DMA), the same way fbcp-ili9341 does on RetroPie.
+# A kernel panel driver would compete for the same bus and pins.  The SPI
+# clock divisor is set at runtime by /roms/spi-cdiv (read by S15fbcp), not
+# here, and fbcp scales it for core_freq= (see the Overclock section above),
+# so raising core_freq does not change the panel clock.  The panel is the slow
+# side of everything on this display: a full 480x320 frame is 307200 bytes
+# (about 148 ms at 20.8 MHz, ~7 fps).
+
+# Force an HDMI connection and HDMI (not DVI) mode so the display always
+# reports a mode list.  On the legacy firmware stack the firmware selects
+# the mode from these lines: group 2 = DMT, mode 4 = 640x480@60.
+#
+# A TV often shows this 4:3 signal in a window instead of scaling it to its
+# panel - that scaling is done by the TV, not by the Pi's VideoCore.  For a
+# fullscreen picture switch to CEA 720p (16:9), which every TV upscales:
+#   hdmi_group=1
+#   hdmi_mode=4
+# The SPI panel keeps working (fbcp scales the larger source down), but ES
+# and RetroArch render at 1280x720, so the UI is slower on a Pi 1.
+hdmi_force_hotplug=1
+hdmi_drive=2
+hdmi_group=2
+hdmi_mode=4

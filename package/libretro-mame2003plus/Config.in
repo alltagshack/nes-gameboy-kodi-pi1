@@ -1,0 +1,8 @@
+config BR2_PACKAGE_LIBRETRO_MAME2003PLUS
+	bool "libretro-mame2003-plus"
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_USE_MMU
+	help
+	  Libretro core for MAME 2003 Plus (Arcade emulator).
+
+	  https://github.com/libretro/mame2003-plus-libretro

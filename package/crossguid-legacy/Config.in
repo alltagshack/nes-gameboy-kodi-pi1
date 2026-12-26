@@ -1,0 +1,11 @@
+config BR2_PACKAGE_CROSSGUID_LEGACY
+	bool "crossguid-legacy (for Kodi 18)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_UTIL_LINUX
+	select BR2_PACKAGE_UTIL_LINUX_LIBUUID
+	help
+	  The pre-2019 crossguid (guid.h with GuidGenerator) that Kodi 18
+	  compiles against.  Buildroot's libcrossguid carries the newer
+	  crossguid/guid.hpp API, which Kodi 18 does not use.
+
+	  https://github.com/graeme-hill/crossguid

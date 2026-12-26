@@ -1,0 +1,73 @@
+#!/bin/sh
+#
+# S13expand-rootfs - grow the root partition to the size of the SD card
+#
+# The shipped sdcard.img is 436 MB (32 MB FAT boot + 384 MB ext4 root), but it
+# is written to cards of any size.  On the first boot the root partition is
+# grown to the end of the card - the MBR entry is rewritten and the running
+# kernel is told about it via BLKPG (usr/sbin/expand-rootfs), so no reboot and
+# no unmount is needed - and the ext4 filesystem is resized online with
+# resize2fs.
+#
+# Both steps are idempotent: on later boots expand-rootfs reports that the
+# partition already spans the device (exit 3) and resize2fs has nothing to do.
+# If resize2fs ever fails, run it by hand: resize2fs /dev/mmcblk0p2
+#
+# Only the root device is touched - an SD card with extra partitions keeps
+# them, expand-rootfs never grows into a following partition.
+
+# The root device is found through /proc/self/mountinfo and sysfs, not by name
+# from /proc/mounts: the kernel reports the root filesystem as "/dev/root"
+# there (and fstab lists it that way too), which names no real device node.
+# mountinfo field 5 is the mount point and field 3 is major:minor, which
+# /sys/dev/block/<major>:<minor> resolves to the real device.
+log() {
+	echo "expand-rootfs: $*"
+	# /var/log is tmpfs, so the message would be gone after the next power
+	# cycle - keep the one-time result on the boot partition as well.
+	if [ -d /boot ]; then
+		echo "$*" >> /boot/expand-rootfs.log 2>/dev/null
+	fi
+}
+
+case "$1" in
+start)
+	majmin=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo)
+	[ -n "$majmin" ] || { log "cannot find the root mount"; exit 0; }
+
+	sysdir=/sys/dev/block/$majmin
+	[ -e "$sysdir" ] || { log "no sysfs entry for root device $majmin"; exit 0; }
+
+	partname=$(sed -n 's/^DEVNAME=//p' "$sysdir/uevent" 2>/dev/null)
+	partno=$(sed -n 's/^PARTN=//p' "$sysdir/uevent" 2>/dev/null)
+	diskname=$(sed -n 's/^DEVNAME=//p' "$sysdir/../uevent" 2>/dev/null)
+	disk=/dev/$diskname
+
+	if [ -z "$partno" ] || [ -z "$partname" ] || [ -z "$diskname" ] || [ ! -b "$disk" ]; then
+		log "root ($partname) is not a partition of a disk, skipping"
+		exit 0
+	fi
+
+	# e2fsprogs installs resize2fs into /sbin; keep a fallback in case a
+	# later Buildroot moves it under /usr/sbin.
+	RESIZE2FS=/sbin/resize2fs
+	[ -x "$RESIZE2FS" ] || RESIZE2FS=/usr/sbin/resize2fs
+
+	/usr/sbin/expand-rootfs "$disk" "$partno"
+	rc=$?
+
+	# Always resize: it is a no-op if the filesystem already fills the
+	# partition, and it repairs the case where an earlier boot grew the
+	# partition but resize2fs failed.
+	out=$("$RESIZE2FS" "/dev/$partname" 2>&1)
+	rc2=$?
+	if [ "$rc2" -ne 0 ]; then
+		log "resize2fs on /dev/$partname failed (status $rc2) - run it by hand"
+		echo "$out"
+	elif [ "$rc" -eq 0 ]; then
+		log "root filesystem resized on /dev/$partname, now $(df -h / 2>/dev/null | awk 'NR==2 {print $2}') total"
+		echo "$out"
+	fi
+	;;
+esac
+exit 0

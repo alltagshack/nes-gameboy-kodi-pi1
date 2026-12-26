@@ -1,0 +1,15 @@
+# <file system>	<mount pt>	<type>	<options>	<dump>	<pass>
+/dev/root	/		ext2	rw,noauto	0	1
+proc		/proc		proc	defaults	0	0
+devpts		/dev/pts	devpts	defaults,gid=5,mode=620,ptmxmode=0666	0	0
+tmpfs		/dev/shm	tmpfs	mode=1777	0	0
+tmpfs		/tmp		tmpfs	mode=1777	0	0
+tmpfs		/run		tmpfs	mode=0755,nosuid,nodev	0	0
+sysfs		/sys		sysfs	defaults	0	0
+# Boot partition (the FAT partition of sdcard.img, first partition on the
+# card): config.txt/cmdline.txt can then be edited on the device itself.
+# FAT has no real permissions - uid/gid/umask only synthesize them, so the
+# boot files show up as uid 1000 / gid 100 and are writable by that user.
+# Mounted by "mount -a" in inittab; /dev/mmcblk0p1 exists that early because
+# the kernel auto-mounts devtmpfs (CONFIG_DEVTMPFS_MOUNT=y).
+/dev/mmcblk0p1	/boot		vfat	defaults,noatime,uid=1000,gid=100,umask=000	0	0

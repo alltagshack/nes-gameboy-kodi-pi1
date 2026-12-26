@@ -1,0 +1,47 @@
+# Raspberry Pi 1 kernel configuration fragment
+#
+# Applied on top of the Raspberry Pi fork's "bcmrpi" defconfig.  The
+# defconfig is old and only enables some of these drivers as modules;
+# the runtime stack must be available before the frontend starts.
+#
+# Display stack: legacy firmware (DispmanX), NOT KMS/DRM.  EmulationStation,
+# RetroArch, fbcp-ili9341 and Kodi 18 render through the GPU firmware; there
+# is no DRM/KMS driver and no kernel CMA scanout memory.
+
+# --- Framebuffer console (firmware framebuffer, bcm2708_fb) ------------------
+# CONFIG_DRM is not set
+# CONFIG_DRM_VC4 is not set
+# CONFIG_CMA is not set
+# CONFIG_DMA_CMA is not set
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_RASPBERRYPI_FIRMWARE=y
+
+# --- Audio: firmware audio (analog) and HiFiBerry I2S -----------------------
+CONFIG_SND=y
+CONFIG_SND_SOC=y
+CONFIG_SND_BCM2835=y
+CONFIG_SND_BCM2835_SOC_I2S=y
+
+# --- VCHIQ for userland MMAL/OpenMAX (Kodi 18 hardware decode) ---------------
+# libmmal in vc-userland talks to the firmware over /dev/vchiq.  The V4L2
+# M2M codec driver (bcm2835-codec) is not needed: Kodi 18 uses the MMAL
+# path, so the whole kernel media stack stays off as well.
+# CONFIG_MEDIA_SUPPORT is not set
+CONFIG_BCM_VIDEOCORE=y
+CONFIG_BCM2835_VCHIQ=y
+
+# --- Scheduling latency for audio -------------------------------------------
+# The DAC's audio thread has to be woken in time to refill the ALSA buffer.
+# The bcmrpi default is CONFIG_PREEMPT_VOLUNTARY with HZ=100, which can leave
+# it waiting for a tick (10 ms) plus whatever the kernel is doing.  Full
+# preemption and a finer tick trade a little throughput for that latency,
+# which is the right trade on a machine whose job is playing sound while a
+# picture is copied over a busy SPI bus.
+CONFIG_PREEMPT=y
+CONFIG_HZ_250=y
+
+# --- Input ------------------------------------------------------------------
+CONFIG_INPUT_EVDEV=y
+CONFIG_INPUT_JOYDEV=y
+CONFIG_USB_HID=y
+CONFIG_HID_GENERIC=y

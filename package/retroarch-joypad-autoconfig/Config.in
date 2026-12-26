@@ -1,0 +1,6 @@
+config BR2_PACKAGE_RETROARCH_JOYPAD_AUTOCONFIG
+	bool "retroarch-joypad-autoconfig"
+	help
+	  Controller autoconfig profiles for RetroArch.
+
+	  https://github.com/libretro/retroarch-joypad-autoconfig

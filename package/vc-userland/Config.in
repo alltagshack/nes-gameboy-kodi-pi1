@@ -1,0 +1,28 @@
+config BR2_PACKAGE_VC_USERLAND
+	bool "vc-userland (DispmanX, legacy)"
+	depends on BR2_arm
+	select BR2_PACKAGE_HAS_LIBEGL
+	select BR2_PACKAGE_HAS_LIBGLES
+	help
+	  Raspberry Pi VideoCore userland libraries: bcm_host, the
+	  DispmanX API, EGL/GLESv2 for the firmware GL driver and MMAL.
+
+	  Named vc-userland, not rpi-userland: Buildroot removed the latter
+	  and kept its symbol as a legacy option (Config.in.legacy), which
+	  makes using that name an error.  The legacy display path needs the
+	  libraries: fbcp-ili9341 reads the display through bcm_host, and
+	  Kodi's Raspberry Pi video decoder uses MMAL.  Upstream calls the
+	  project ancient and deprecated; it is used here deliberately for
+	  the old stack.
+
+	  https://github.com/raspberrypi/userland
+
+if BR2_PACKAGE_VC_USERLAND
+
+config BR2_PACKAGE_PROVIDES_LIBEGL
+	default "vc-userland"
+
+config BR2_PACKAGE_PROVIDES_LIBGLES
+	default "vc-userland"
+
+endif

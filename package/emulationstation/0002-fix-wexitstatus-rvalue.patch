@@ -1,0 +1,114 @@
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -49,6 +49,12 @@
+ #include <sys/stat.h>
+ #include <fcntl.h>
+ #include <arpa/inet.h>
++
++static inline int es_pclose(FILE* pipe)
++{
++	int status = pclose(pipe);
++	return WEXITSTATUS(status);
++}
+ #endif
+ 
+ /*
+@@ -227,7 +233,7 @@
+ 			func(std::string(line));		
+ 	}
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 
+ 	if (flog != NULL)
+ 	{
+@@ -263,7 +269,7 @@
+ 	if (flog != NULL) 
+ 		fclose(flog);
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 	return std::pair<std::string, int>(std::string(line), exitCode);
+ }
+ 
+@@ -286,7 +292,7 @@
+ 		ui->setText(std::string(line));
+ 	}
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 
+ 	if (flog != NULL)
+ 	{
+@@ -322,7 +328,7 @@
+ 	if (flog != nullptr)
+ 		fclose(flog);
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 	return std::pair<std::string, int>(std::string(line), exitCode);
+ }
+ 
+@@ -349,7 +355,7 @@
+   if (pipe == NULL)
+     return false;
+ 
+-  int res = WEXITSTATUS(pclose(pipe));
++  int res = es_pclose(pipe);
+   if (res == 0) 
+     {
+       LOG(LogInfo) << "Can update via torrent";
+@@ -392,7 +398,7 @@
+ 			func(std::string(line));		
+ 	}
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 
+ 	if (flog != NULL)
+ 	{
+@@ -410,7 +416,7 @@
+ 	if (pipe == NULL)
+ 		return false;
+ 
+-	int res = WEXITSTATUS(pclose(pipe));
++	int res = es_pclose(pipe);
+ 	if (res == 0) 
+ 	{
+ 		LOG(LogInfo) << "Can media upgrade";
+@@ -435,7 +441,7 @@
+ 	    architecture = std::string(line);
+ 	}
+ 
+-	int res = WEXITSTATUS(pclose(pipe));
++	int res = es_pclose(pipe);
+ 	if (res == 0) 
+ 	{
+ 		LOG(LogInfo) << "Can Architecture Update";
+@@ -461,7 +467,7 @@
+ 		output.push_back(std::string(line));
+ 	}
+ 
+-	int res = WEXITSTATUS(pclose(pipe));
++	int res = es_pclose(pipe);
+ 	bool ForceUpdateEnabled = SystemConf::getInstance()->getBool("updates.force");
+ 	if (res == 0 || ForceUpdateEnabled == true)
+ 	{
+@@ -2105,7 +2111,7 @@
+ 		}
+ 	}
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 	return std::pair<std::string, int>("", exitCode);
+ }
+ 
+@@ -2129,7 +2135,7 @@
+ 			func(std::string(line));
+ 	}
+ 
+-	int exitCode = WEXITSTATUS(pclose(pipe));
++	int exitCode = es_pclose(pipe);
+ 	return std::pair<std::string, int>(line, exitCode);
+ }
+ 

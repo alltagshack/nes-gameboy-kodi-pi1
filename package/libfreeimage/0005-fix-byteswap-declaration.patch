@@ -1,0 +1,13 @@
+--- a/Source/LibJXR/image/sys/strcodec.h
++++ b/Source/LibJXR/image/sys/strcodec.h
+@@ -41,6 +41,10 @@
+ #define _BIG__ENDIAN_
+ #endif
+ 
++#if !((defined(WIN32) && !defined(UNDER_CE) && (!defined(__MINGW32__) || defined(__MINGW64_TOOLCHAIN__))) || (defined(UNDER_CE) && defined(_ARM_))) && !defined(_BIG__ENDIAN_)
++U32 _byteswap_ulong(U32 bits);
++#endif
++
+ //================================================================
+ #ifdef ENABLE_OPTIMIZATIONS
+ #if defined(WIN32) && !defined(_WIN64)

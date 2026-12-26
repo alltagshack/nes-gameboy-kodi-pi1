@@ -1,0 +1,25 @@
+config BR2_PACKAGE_LIBRETRO_PICODRIVE
+	bool "libretro-picodrive"
+	depends on BR2_USE_MMU
+	help
+	  PicoDrive is a libretro core for the Sega Mega Drive / Genesis
+	  (and, with other ROM sets, Master System, Game Gear and 32X).
+
+	  This is the core RetroPie uses as the *default* on the Raspberry
+	  Pi 1 / Pi Zero: its hand-written ARM assembly (Cyclone for the
+	  68000, DrZ80 for the Z80) reaches full speed on an ARM1176,
+	  whereas the more accurate Genesis Plus GX is only recommended
+	  from the Pi 2 on.
+
+	    "lr-genesis-plus-gx is best for the Pi 3/Pi 2 due to its
+	     accuracy. lr-picodrive is more suited for use on the Pi 0/Pi 1
+	     due to its speed."   - retropie.org.uk/docs/Mega-Drive-Genesis
+
+	  No BIOS is required for Mega Drive ROMs (only Sega CD has that
+	  requirement, and that system is not enabled here).
+
+	  The licence is BSD-like but explicitly non-commercial
+	  ("may not be sold, nor may they be used in a commercial
+	  product"), which is fine for a private image but worth knowing.
+
+	  https://github.com/libretro/picodrive

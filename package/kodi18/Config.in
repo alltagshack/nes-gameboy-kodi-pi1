@@ -1,0 +1,56 @@
+config BR2_PACKAGE_KODI18
+	bool "kodi18 (Kodi 18 for the Raspberry Pi)"
+	depends on BR2_arm
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_USE_WCHAR
+	depends on BR2_USE_MMU
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_EXPAT
+	select BR2_PACKAGE_CROSSGUID_LEGACY
+	select BR2_PACKAGE_FFMPEG40
+	select BR2_PACKAGE_FLATBUFFERS
+	select BR2_PACKAGE_FMT
+	select BR2_PACKAGE_FMT5
+	select BR2_PACKAGE_FSTRCMP
+	select BR2_PACKAGE_FONTCONFIG
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_GIFLIB
+	select BR2_PACKAGE_JPEG
+	select BR2_PACKAGE_LIBASS
+	select BR2_PACKAGE_LIBCDIO
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_LIBDVDNAV
+	select BR2_PACKAGE_LIBDVDREAD
+	select BR2_PACKAGE_LIBFRIBIDI
+	select BR2_PACKAGE_LIBINPUT
+	select BR2_PACKAGE_LIBPLIST
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_LIBXKBCOMMON
+	select BR2_PACKAGE_LIBXML2
+	select BR2_PACKAGE_LIBXSLT
+	select BR2_PACKAGE_LZO
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_PCRE
+	select BR2_PACKAGE_RAPIDJSON
+	select BR2_PACKAGE_SQLITE
+	select BR2_PACKAGE_TAGLIB
+	select BR2_PACKAGE_TAGLIB_LEGACY
+	select BR2_PACKAGE_TINYXML
+	select BR2_PACKAGE_VC_USERLAND
+	select BR2_PACKAGE_ZLIB
+	help
+	  Kodi 18.9 (Leia) with the Raspberry Pi platform code: MMAL
+	  hardware video decoding and the DispmanX display path.
+
+	  Kodi 21 (the version in the tree) dropped the Pi platform and
+	  cannot reach the VideoCore decoder; this package is the old one,
+	  built against ffmpeg 4.0 (BR2_PACKAGE_FFMPEG40).
+
+	  https://kodi.tv
+
+comment "kodi18 needs a toolchain with C++, wchar and threads"
+	depends on BR2_arm
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS \
+		|| !BR2_USE_WCHAR || BR2_STATIC_LIBS

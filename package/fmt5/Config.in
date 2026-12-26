@@ -1,0 +1,9 @@
+config BR2_PACKAGE_FMT5
+	bool "fmt5 (fmt 5.3 for Kodi 18)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  fmt 5.3.0, installed to /opt/fmt5 so it can coexist with the tree's
+	  fmt 12.  Kodi 18 was written for fmt 5; fmt 9+ made the type checks
+	  strict and reject several of its format calls.
+
+	  https://fmt.dev

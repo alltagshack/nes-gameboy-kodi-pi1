@@ -1,0 +1,153 @@
+#!/bin/sh
+#
+# S15fbcp - mirror the display onto the SPI panel with fbcp-ili9341
+#
+# The legacy (DispmanX) display stack has no DRM/KMS; the firmware owns the
+# display and the kernel provides the console framebuffer.  fbcp-ili9341
+# drives the SPI controller and DMA itself and reads the picture through
+# DispmanX, so /dev/fb1 and the fbtft driver must not be present:
+#
+#   config.txt:  no vc4-kms-v3d and no dtoverlay=piscreen
+#                gpio=22=op,dh                    (panel backlight on)
+#
+# The log is persistent on /roms so it survives a reboot.
+# Files created in /roms (fbcp.log) become 0664 and inherit group 100 from
+# the setgid directory (post-fakeroot.sh), so group "users" can edit them.
+umask 0002
+DAEMON=/usr/bin/fbcp-ili9341
+PIDFILE=/var/run/fbcp.pid
+CHILDPID=/var/run/fbcp.child.pid
+RESTARTLOG=/tmp/fbcp-restart.log
+# /var/log is tmpfs (RAM): fbcp's log never touches the SD card.  It is gone
+# after a power cycle - read it from the console while the system runs.
+LOG=/var/log/fbcp.log
+
+# fbcp is the panel driver now; /roms/panel-off disables it (and frees SPI0
+# for the kernel framebuffer path).
+[ "$1" = status ] || [ ! -f /roms/panel-off ] || exit 0
+[ "$1" = status ] || [ -x "$DAEMON" ] || exit 0
+
+case "$1" in
+start)
+	echo -n "Starting fbcp-ili9341: "
+	mkdir -p /var/log 2>/dev/null || true
+	# Not start-stop-daemon -b: it daemonizes and reopens stdout/stderr to
+	# /dev/null, so the log would stay empty.  fbcp runs in the foreground,
+	# so the shell backgrounds it and keeps its pid.
+	# /roms/spi-cdiv sets the SPI clock divisor at runtime (even, 4-1024;
+	# the values are relative to a 250 MHz core: 8 = 31.25 MHz, 12 = 20.8,
+	# 16 = 15.6).  fbcp scales the divisor to the core clock the firmware
+	# actually reports, so core_freq= in config.txt does not change the
+	# panel clock.  First number in the file wins, so it may carry comments
+	# (see the shipped /roms/spi-cdiv).
+	if [ -f /roms/spi-cdiv ]; then
+		spi_cdiv=$(sed -n 's/^[[:space:]]*\([0-9][0-9]*\).*/\1/p' /roms/spi-cdiv | head -1)
+		[ -n "$spi_cdiv" ] && export spi_cdiv
+	fi
+	# /roms/panel-scrub: opt-in.  Every 500 ms one quarter of the panel is
+	# re-sent, so a stale fragment cannot stay on the panel forever - at the
+	# cost of constant SPI traffic (power) even on a static screen.  Off
+	# unless the marker exists; create it only when fragments are actually
+	# seen.
+	if [ -f /roms/panel-scrub ]; then
+		panel_scrub=1
+		export panel_scrub
+	fi
+	# Run fbcp under a supervisor: a failed DispmanX snapshot (e.g. when
+	# another client changes the display setup) terminates fbcp, and without a
+	# restart the panel would stay frozen.  The first run logs to $LOG as
+	# before; later restart attempts log to tmpfs (only a bounded status line
+	# reaches $LOG) and back off, and the persistent log is capped, so a
+	# crash loop cannot fill the SD card.  A missing panel does not make fbcp
+	# crash - SPI is write-only, so fbcp just keeps running without output.
+	(
+		# Stop the current fbcp child when the supervisor is stopped.
+		trap 'if [ -n "${child:-}" ]; then kill "$child" 2>/dev/null; fi; exit 0' TERM INT
+		attempt=0
+		last_log=0
+		while :; do
+			attempt=$((attempt + 1))
+			rm -f "$CHILDPID"
+			if [ "$attempt" -eq 1 ]; then
+				LD_LIBRARY_PATH=/opt/vc/lib "$DAEMON" >>"$LOG" 2>&1 &
+			else
+				LD_LIBRARY_PATH=/opt/vc/lib "$DAEMON" >"$RESTARTLOG" 2>&1 &
+			fi
+			child=$!
+			echo "$child" > "$CHILDPID"
+			wait "$child"
+			rc=$?
+			child=""
+			now=$(date +%s 2>/dev/null || echo 0)
+			if [ "$attempt" -eq 1 ]; then
+				echo "fbcp exited with status $rc - restarting" >>"$LOG"
+				last_log=$now
+			elif [ "$now" -eq 0 ] || [ $((now - last_log)) -ge 60 ]; then
+				echo "fbcp still restarting (attempt $attempt, last status $rc)" >>"$LOG"
+				last_log=$now
+			fi
+			size=$(wc -c < "$LOG" 2>/dev/null || echo 0)
+			if [ "${size:-0}" -gt 131072 ]; then
+				tail -c 65536 "$LOG" > "$LOG.tmp" 2>/dev/null && \
+					mv -f "$LOG.tmp" "$LOG" 2>/dev/null || true
+			fi
+			# Short first delay: the restart that matters is the one right
+			# after an emulator took over the display - the panel should be
+			# back as quickly as possible.  Only a crash loop backs off.
+			delay=0.5
+			[ "$attempt" -ge 3 ] && delay=5
+			[ "$attempt" -ge 6 ] && delay=15
+			[ "$attempt" -ge 12 ] && delay=30
+			sleep "$delay" &
+			wait $! 2>/dev/null
+		done
+	) &
+	pid=$!
+	echo $pid > "$PIDFILE"
+	echo "ok"
+	# A crash before the main loop prints nothing, so record whether the
+	# process survived its first second and how it died if it did not.
+	sleep 2
+	# kill -0 would also succeed for a zombie child, so check /proc state.
+	state=$(awk '{print $3}' "/proc/$pid/stat" 2>/dev/null)
+	if grep -q "running main loop" "$LOG"; then
+		echo "fbcp reached the main loop" >>"$LOG"
+	elif [ -n "$state" ] && [ "$state" != "Z" ]; then
+		echo "fbcp alive after 2 s (pid $pid) but no main-loop line" >>"$LOG"
+	else
+		wait "$pid"
+		echo "fbcp exited after 2 s with status $?" >>"$LOG"
+	fi
+	;;
+stop)
+	echo -n "Stopping fbcp-ili9341: "
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	[ -n "$pid" ] && kill "$pid" 2>/dev/null
+	cpid=$(cat "$CHILDPID" 2>/dev/null)
+	[ -n "$cpid" ] && kill "$cpid" 2>/dev/null
+	rm -f "$PIDFILE" "$CHILDPID"
+	echo "ok"
+	;;
+status)
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	if [ -n "$pid" ] && [ -d "/proc/$pid" ]; then
+		echo "fbcp-ili9341 running, pid $pid"
+	else
+		echo "fbcp-ili9341 NOT RUNNING"
+	fi
+	echo "disabled (/roms/panel-off): $([ -f /roms/panel-off ] && echo yes || echo no)"
+	echo "log: $LOG"
+	[ -f "$LOG" ] && tail -20 "$LOG"
+	;;
+restart|reload)
+	"$0" stop
+	sleep 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart|status}"
+	exit 1
+	;;
+esac
+
+exit 0

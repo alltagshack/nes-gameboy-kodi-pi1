@@ -1,0 +1,9 @@
+config BR2_PACKAGE_TAGLIB_LEGACY
+	bool "taglib-legacy (taglib 1.x for Kodi 18)"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  taglib 1.13, installed to /opt/taglib1 so it can coexist with the
+	  tree's taglib 2.  Kodi 18 uses the 1.x API (TagLib::ulong/uint, the
+	  old IOStream signatures, String::null).
+
+	  https://taglib.org

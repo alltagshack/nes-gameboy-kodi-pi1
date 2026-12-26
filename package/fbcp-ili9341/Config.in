@@ -1,0 +1,16 @@
+config BR2_PACKAGE_FBCP_ILI9341
+	bool "fbcp-ili9341"
+	depends on BR2_arm
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_VC_USERLAND
+	help
+	  Userspace SPI display driver for ILI9341/ILI9486 panels, the
+	  fast path on the legacy (DispmanX) display stack: the GPU has
+	  already composited the picture at panel size in RGB565, so the
+	  CPU only diffs it and hands it to the SPI DMA.
+
+	  https://github.com/juj/fbcp-ili9341
+
+comment "fbcp-ili9341 needs a toolchain w/ threads"
+	depends on BR2_arm
+	depends on !BR2_TOOLCHAIN_HAS_THREADS

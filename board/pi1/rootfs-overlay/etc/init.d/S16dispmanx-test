@@ -1,0 +1,41 @@
+#!/bin/sh
+#
+# S16dispmanx-test - log what the firmware display API offers, on every boot
+#
+# DispmanX availability decides whether the legacy panel path (fbcp-ili9341,
+# Kodi 18) can work at all; it was the proof that KMS locks DispmanX out.
+# Every boot appends one block to /var/log/dispmanx-test.log (including the
+# DRM device list, which must be empty without KMS) - no console session
+# needed.  /var/log is tmpfs, so it never touches the SD card.
+#
+# Runs in the background: a few seconds of /dev/vchiq probing must not delay
+# the boot.
+
+# /var/log is tmpfs: this log never touches the SD card.
+umask 0002
+
+case "$1" in
+start)
+	[ -x /usr/bin/dispmanx-test ] || exit 0
+	(
+		sleep 2
+		{
+			echo
+			echo "================ boot $(date) ================"
+			uname -a
+			echo "--- model"
+			cat /proc/device-tree/model 2>/dev/null; echo
+			echo "--- cmdline"
+			cat /proc/cmdline
+			echo "--- drm devices (must be empty: legacy stack, no KMS)"
+			ls /sys/class/drm 2>/dev/null
+			echo "--- dispmanx"
+			LD_LIBRARY_PATH=/opt/vc/lib /usr/bin/dispmanx-test 2>&1
+		} >> /var/log/dispmanx-test.log 2>&1
+	) &
+	;;
+stop)
+	;;
+esac
+
+exit 0

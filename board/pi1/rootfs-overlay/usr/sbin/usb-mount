@@ -1,0 +1,140 @@
+#!/bin/sh
+#
+# usb-mount - mount a USB mass-storage partition under /media when it appears
+#
+# Kodi does not mount anything itself: CUDevProvider (xbmc/platform/linux/
+# storage/UDevProvider.cpp) reads /proc/mounts and only lists devices that are
+# already mounted.  A stick is therefore announced by udev ("device found")
+# and never shows up in Kodi's "Files".  Mounting under /media is exactly what
+# that provider looks for.
+#
+# Called from /etc/udev/rules.d/60-usb-mount.rules with the kernel name:
+#   usb-mount add    sda1
+#   usb-mount remove sda1
+#
+# udev runs this as root, so the filesystem is mounted as root (Kodi runs as
+# root here as well).  mount options decide what the files look like to other
+# users; vfat gets umask=000.
+#
+# Everything is logged to /var/log/usb-mount.log.  /var/log is a symlink to
+# /tmp (tmpfs), so the log lives in RAM and never touches the SD card; udev
+# discards the output of RUN programs, and without the log a silent failure is
+# indistinguishable from the rule never firing.  The remove branch also appends
+# the kernel ring buffer, which is the only place a USB command timeout - the
+# reason a video playback can abort - ever shows up.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+LOG=/var/log/usb-mount.log
+log()
+{
+    echo "$1 $2 $3 $4 $5 $6" >> "$LOG" 2>/dev/null
+}
+
+DEV="/dev/$2"
+
+case "$1" in
+add)
+    # udev creates the node before running this, but a partition table
+    # re-read can race it: give the node a moment.
+    i=0
+    while [ ! -b "$DEV" ] && [ $i -lt 10 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    [ -b "$DEV" ] || { log "add $2: no device node"; exit 0; }
+
+    # A disk that has a partition table carries no filesystem at offset 0, so
+    # probing it only produces failed mounts and dmesg noise - and ntfs3 reads
+    # the far end of the whole device, which a marginal USB link does not
+    # appreciate.  The partition's own add event is queued right behind this
+    # one and does the mounting.
+    case "$2" in
+    sd[a-z])
+        if [ -b "/dev/${2}1" ]; then
+            log "add $2: partition ${2}1 present, letting it mount"
+            exit 0
+        fi
+        ;;
+    esac
+
+    # busybox blkid may print no TYPE at all (the feature is a build option
+    # and is off in this image), and its "-o value" is ignored - so the fields
+    # are parsed out of the plain output and a missing type is tolerated:
+    #   /dev/sda1: LABEL="x" UUID="y" TYPE="ext4"
+    BLK=$(blkid "$DEV" 2>/dev/null)
+    TYPE=$(echo "$BLK" | sed -n 's/.*TYPE="\([^"]*\)".*/\1/p' | head -1)
+    LABEL=$(echo "$BLK" | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p' | head -1)
+    # blkid says "ntfs"; the kernel driver shipped here is ntfs3 (the old
+    # read-only ntfs driver is not built).
+    [ "$TYPE" = ntfs ] && TYPE=ntfs3
+
+    NAME=${LABEL:-$2}
+    # The label is user data: keep it to characters that are safe in a path.
+    # printf, not echo: echo appends a newline and tr -c would turn that into
+    # a trailing "_", which is how /media/ext4-transfer_ got its name.
+    NAME=$(printf '%s' "$NAME" | tr -c 'A-Za-z0-9._-' '_')
+    [ -n "$NAME" ] || NAME=$2
+    MP="/media/$NAME"
+
+    mkdir -p "$MP"
+    mounted=0
+
+    # 1. The reported type, first with options, then plainly.  vfat wants
+    #    utf8 for non-ASCII names (the module is shipped); umask=000 makes the
+    #    files usable for every user.
+    if [ -n "$TYPE" ]; then
+        OPTS=noatime
+        case "$TYPE" in
+        vfat)  OPTS="$OPTS,utf8,umask=000" ;;
+        exfat) OPTS="$OPTS,umask=000" ;;
+        ntfs3) OPTS="$OPTS,umask=000" ;;
+        esac
+        if ERR=$(mount -t "$TYPE" -o "$OPTS" "$DEV" "$MP" 2>&1); then
+            mounted=1
+        elif ERR=$(mount -t "$TYPE" "$DEV" "$MP" 2>&1); then
+            mounted=1
+        else
+            log "add $2: mount -t $TYPE failed: $ERR"
+        fi
+    fi
+
+    # 2. No usable type: try everything this image can mount.  ext4 comes
+    #    first because that is what these sticks actually carry - every probe
+    #    before it costs a read, and ntfs3 even reads the far end of a 31 GB
+    #    partition.  The kernel rejects a wrong type by superblock magic, so
+    #    this cannot mount a filesystem as the wrong one.
+    if [ $mounted -eq 0 ]; then
+        for T in ext4 vfat exfat ntfs3; do
+            [ "$T" = "$TYPE" ] && continue
+            if mount -t "$T" "$DEV" "$MP" 2>/dev/null; then
+                log "add $2: mounted as $T (blkid said '${TYPE:-nothing}')"
+                mounted=1
+                break
+            fi
+        done
+    fi
+
+    if [ $mounted -eq 0 ]; then
+        log "add $2: could not mount, blkid: ${BLK:-nothing}"
+        rmdir "$MP" 2>/dev/null
+    else
+        log "add $2: mounted on $MP"
+    fi
+    ;;
+remove)
+    # Keep the kernel messages that explain WHY the device vanished.  A USB
+    # command timeout shows up here as "Command failed", "result=-110" or
+    # "USB disconnect", and this is the only chance to capture them.
+    {
+        echo "--- dmesg at remove $2 ---"
+        dmesg 2>/dev/null | tail -40
+    } >> "$LOG" 2>/dev/null
+    # The node may already be gone, but /proc/mounts still names it.
+    for MP in $(awk -v d="$DEV" '$1 == d { print $2 }' /proc/mounts); do
+        umount "$MP" 2>/dev/null || umount -l "$MP" 2>/dev/null
+        rmdir "$MP" 2>/dev/null
+        log "remove $2: unmounted $MP"
+    done
+    ;;
+esac

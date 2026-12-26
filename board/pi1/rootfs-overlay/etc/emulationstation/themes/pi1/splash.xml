@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<theme>
+	<formatVersion>6</formatVersion>
+
+	<!-- Boot splash (Splash.cpp, fullScreenBackGround=true).
+	     Replaces the stock :/logo.png (Batocera artwork) independently of
+	     the AlternateSplashScreen setting, which Settings::saveFile()
+	     strips on the first save (settings_dont_save). -->
+	<view name="splash">
+		<image name="background">
+			<path>/etc/emulationstation/splash.png</path>
+		</image>
+	</view>
+</theme>
